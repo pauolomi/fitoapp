@@ -40,7 +40,7 @@ function ProductesContent() {
     setLoading(true);
     const supabase = createClient();
     let q = supabase.from('productes').select('*').order('nom_comercial');
-    if (filtre) q = q.ilike('nom_comercial', `%${filtre}%`);
+    if (filtre) q = q.or(`nom_comercial.ilike.%${filtre}%,materia_activa.ilike.%${filtre}%`);
     const { data } = await q;
     setProductes(data ?? []);
     setLoading(false);

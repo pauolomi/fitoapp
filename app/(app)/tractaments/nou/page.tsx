@@ -23,12 +23,6 @@ function NouTractamentForm() {
   const [parcelesSel, setParcelesSel] = useState<ParcelaGeoFeature[]>([]);
   const [data, setData] = useState(new Date().toISOString().slice(0, 10));
   const [volumCaldo, setVolumCaldo] = useState('');
-  const [estatFenologic, setEstatFenologic] = useState('');
-  const [plagaMalaltia, setPlagaMalaltia] = useState('');
-  const [condicions, setCondicions] = useState('');
-  const [maquina, setMaquina] = useState('');
-  const [observacions, setObservacions] = useState('');
-  const [aplicador, setAplicador] = useState('');
   const [productesSel, setProductesSel] = useState<ProdSeleccionat[]>([]);
   const [llistaProductes, setLlistaProductes] = useState<Producte[]>([]);
   const [filtreProducte, setFiltreProducte] = useState('');
@@ -48,7 +42,7 @@ function NouTractamentForm() {
   async function loadProductes(filtre?: string) {
     const supabase = createClient();
     let q = supabase.from('productes').select('*').order('nom_comercial');
-    if (filtre) q = q.ilike('nom_comercial', `%${filtre}%`);
+    if (filtre) q = q.or(`nom_comercial.ilike.%${filtre}%,materia_activa.ilike.%${filtre}%`);
     const { data } = await q;
     setLlistaProductes(data ?? []);
   }
@@ -59,8 +53,10 @@ function NouTractamentForm() {
     setShowProductes(false);
   }
 
-  function updateQuantitat(id: string, field: 'quantitat_l_ha' | 'quantitat_total', val: string) {
-    setProductesSel(prev => prev.map(x => x.producte.id === id ? { ...x, [field]: val } : x));
+  function updateDosi(id: string, val: string) {
+    const dosi = parseFloat(val);
+    const total = (!isNaN(dosi) && superficieTotal > 0) ? (dosi * superficieTotal).toFixed(2) : '';
+    setProductesSel(prev => prev.map(x => x.producte.id === id ? { ...x, quantitat_l_ha: val, quantitat_total: total } : x));
   }
 
   async function handleGuardar() {
@@ -68,7 +64,7 @@ function NouTractamentForm() {
     if (!volumCaldo || isNaN(parseFloat(volumCaldo))) { setError('Introdueix el volum de caldo (L/ha)'); return; }
     if (productesSel.length === 0) { setError('Afegeix almenys un producte'); return; }
     for (const p of productesSel) {
-      if (!p.quantitat_l_ha || !p.quantitat_total) { setError(`Quantitats incompletes per ${p.producte.nom_comercial}`); return; }
+      if (!p.quantitat_l_ha) { setError(`Introdueix la dosi per ${p.producte.nom_comercial}`); return; }
     }
 
     setSaving(true);
@@ -81,12 +77,6 @@ function NouTractamentForm() {
       data,
       parceles_ids: parcelesIds,
       volum_caldo_l_ha: parseFloat(volumCaldo),
-      cultiu_estat_fenologic: estatFenologic || null,
-      plaga_malaltia: plagaMalaltia || null,
-      condicions_meteo: condicions || null,
-      maquina: maquina || null,
-      observacions: observacions || null,
-      aplicador: aplicador || null,
       creat_per: user?.id,
     });
 
@@ -144,23 +134,7 @@ function NouTractamentForm() {
 
         {/* Dades generals */}
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-green-700">Dades del tractament</h2>
-          <Field label="Data *" type="date" value={data} onChange={setData} />
           <Field label="Volum de caldo (L/ha) *" type="number" value={volumCaldo} onChange={setVolumCaldo} />
-          <Field label="Cultiu / Estat fenològic" value={estatFenologic} onChange={setEstatFenologic} />
-          <Field label="Plaga / Malaltia / Problema" value={plagaMalaltia} onChange={setPlagaMalaltia} />
-          <Field label="Condicions meteorològiques" value={condicions} onChange={setCondicions} />
-          <Field label="Màquina aplicadora" value={maquina} onChange={setMaquina} />
-          <Field label="Aplicador" value={aplicador} onChange={setAplicador} />
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Observacions</label>
-            <textarea
-              value={observacions}
-              onChange={e => setObservacions(e.target.value)}
-              rows={2}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-            />
-          </div>
         </section>
 
         {/* Productes */}
@@ -191,8 +165,13 @@ function NouTractamentForm() {
                 <button onClick={() => setProductesSel(prev => prev.filter(x => x.producte.id !== item.producte.id))} className="text-gray-400 hover:text-red-500 text-lg leading-none">×</button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Field label={`Dosi (${item.producte.unitat}/ha)`} type="number" value={item.quantitat_l_ha} onChange={v => updateQuantitat(item.producte.id, 'quantitat_l_ha', v)} />
-                <Field label={`Total (${item.producte.unitat})`} type="number" value={item.quantitat_total} onChange={v => updateQuantitat(item.producte.id, 'quantitat_total', v)} />
+                <Field label={`Dosi (${item.producte.unitat}/ha)`} type="number" value={item.quantitat_l_ha} onChange={v => updateDosi(item.producte.id, v)} />
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Total ({item.producte.unitat})</label>
+                  <div className="w-full border border-gray-200 bg-gray-50 rounded-lg px-3 py-2 text-sm text-gray-700">
+                    {item.quantitat_total || '—'}
+                  </div>
+                </div>
               </div>
             </div>
           ))}
